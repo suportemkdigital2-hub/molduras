@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Moldura Cam</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #111827;
+      color: #fff;
+    }
+    .wrap {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 24px;
+    }
+    .card {
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 18px;
+      padding: 18px;
+    }
+    h1, h2 { margin-top: 0; }
+    label {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 8px;
+      color: #d1d5db;
+    }
+    input[type="text"], textarea {
+      width: 100%;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid #4b5563;
+      background: #111827;
+      color: #fff;
+      margin-bottom: 14px;
+    }
+    input[type="file"] {
+      width: 100%;
+      margin-bottom: 14px;
+      color: #d1d5db;
+    }
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-right: 8px;
+      margin-bottom: 8px;
+    }
+    .primary { background: #ec4899; color: white; }
+    .secondary { background: #374151; color: white; }
+    .success { background: #10b981; color: white; }
+    .camera-box {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      aspect-ratio: 9 / 16;
+      background: #000;
+      overflow: hidden;
+      border-radius: 20px;
+      border: 1px solid #374151;
+    }
+    video, .overlay, canvas, .result-img {
+      width: 100%;
+      height: 100%;
+    }
+    video, canvas, .result-img {
+      object-fit: cover;
+      display: block;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .overlay img {
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      display: block;
+    }
+    .hidden { display: none !important; }
+    .preview-thumb {
+      width: 120px;
+      aspect-ratio: 9 / 16;
+      border-radius: 14px;
+      border: 1px solid #4b5563;
+      background: #111827 center/contain no-repeat;
+      margin-bottom: 14px;
+    }
+    .link-box {
+      word-break: break-all;
+      background: #111827;
+      border: 1px solid #374151;
+      border-radius: 12px;
+      padding: 12px;
+      color: #93c5fd;
+      margin-top: 12px;
+    }
+    .muted { color: #9ca3af; font-size: 14px; }
+    .actions { margin-top: 16px; }
+    .result-img {
+      border-radius: 20px;
+      border: 1px solid #374151;
+      max-width: 420px;
+      aspect-ratio: 9 / 16;
+    }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Moldura Cam</h1>
+    <p class="muted">Um app simples para gerar link com moldura e abrir direto na câmera.</p>
+
+    <div class="grid">
+      <section class="card" id="creatorCard">
+        <h2>Gerar link da moldura</h2>
+        <label for="frameName">Nome da moldura</label>
+        <input type="text" id="frameName" placeholder="Ex: Festa da Ana" />
+
+        <label for="frameUpload">PNG transparente</label>
+        <input type="file" id="frameUpload" accept="image/png" />
+
+        <div id="thumb" class="preview-thumb"></div>
+
+        <button class="primary" id="generateBtn">Gerar link</button>
+        <button class="secondary" id="clearBtn">Limpar</button>
+
+        <div id="generatedArea" class="hidden">
+          <div class="link-box" id="generatedLink"></div>
+          <div class="actions">
+            <button class="success" id="copyBtn">Copiar link</button>
+          </div>
+        </div>
+
+        <p class="muted">Dica: use PNG otimizada e com tamanho leve para o link não ficar pesado demais.</p>
+      </section>
+
+      <section class="card">
+        <h2>Câmera</h2>
+        <p class="muted" id="currentFrameLabel">Nenhuma moldura carregada.</p>
+
+        <div class="camera-box" id="cameraBox">
+          <video id="video" autoplay playsinline muted></video>
+          <div class="overlay" id="overlay"></div>
+          <canvas id="canvas" class="hidden"></canvas>
+        </div>
+
+        <div class="actions">
+          <button class="primary" id="startCameraBtn">Abrir câmera</button>
+          <button class="secondary" id="captureBtn">Capturar foto</button>
+          <button class="secondary" id="downloadBtn">Baixar foto</button>
+        </div>
+
+        <div id="resultArea" class="hidden" style="margin-top:16px;">
+          <img id="resultImg" class="result-img" alt="Resultado" />
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const frameNameInput = document.getElementById('frameName');
+    const frameUpload = document.getElementById('frameUpload');
+    const thumb = document.getElementById('thumb');
+    const generateBtn = document.getElementById('generateBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const generatedArea = document.getElementById('generatedArea');
+    const generatedLink = document.getElementById('generatedLink');
+    const copyBtn = document.getElementById('copyBtn');
+
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const canvas = document.getElementById('canvas');
+    const resultArea = document.getElementById('resultArea');
+    const resultImg = document.getElementById('resultImg');
+    const currentFrameLabel = document.getElementById('currentFrameLabel');
+    const startCameraBtn = document.getElementById('startCameraBtn');
+    const captureBtn = document.getElementById('captureBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+
+    let frameDataURL = '';
+    let stream = null;
+    let capturedImage = '';
+
+    function showOverlay(dataUrl) {
+      if (!dataUrl) {
+        overlay.innerHTML = '';
+        currentFrameLabel.textContent = 'Nenhuma moldura carregada.';
+        return;
+      }
+      overlay.innerHTML = `<img src="${dataUrl}" alt="Moldura">`;
+    }
+
+    function toBase64Json(data) {
+      const json = JSON.stringify(data);
+      return btoa(unescape(encodeURIComponent(json)));
+    }
+
+    function fromBase64Json(encoded) {
+      const json = decodeURIComponent(escape(atob(encoded)));
+      return JSON.parse(json);
+    }
+
+    function buildLink(config) {
+      const url = new URL(window.location.origin + window.location.pathname);
+      url.searchParams.set('config', toBase64Json(config));
+      return url.toString();
+    }
+
+    function readConfigFromURL() {
+      const params = new URLSearchParams(window.location.search);
+      const config = params.get('config');
+      if (!config) return null;
+      try {
+        return fromBase64Json(config);
+      } catch (error) {
+        console.error('Erro ao ler config:', error);
+        alert('Não foi possível carregar essa moldura pelo link.');
+        return null;
+      }
+    }
+
+    function compressPng(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxWidth = 500;
+            const maxHeight = 900;
+            let { width, height } = img;
+
+            const ratio = Math.min(maxWidth / width, maxHeight / height, 1);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+
+            const c = document.createElement('canvas');
+            c.width = width;
+            c.height = height;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+
+            resolve(c.toDataURL('image/png'));
+          };
+          img.onerror = reject;
+          img.src = event.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    frameUpload.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        frameDataURL = await compressPng(file);
+        thumb.style.backgroundImage = `url(${frameDataURL})`;
+        showOverlay(frameDataURL);
+      } catch (error) {
+        console.error(error);
+        alert('Erro ao processar a PNG.');
+      }
+    });
+
+    generateBtn.addEventListener('click', () => {
+      if (!frameDataURL) {
+        alert('Envie uma moldura PNG primeiro.');
+        return;
+      }
+
+      const config = {
+        name: frameNameInput.value.trim() || 'Moldura',
+        frame: frameDataURL
+      };
+
+      const link = buildLink(config);
+      generatedLink.textContent = link;
+      generatedArea.classList.remove('hidden');
+    });
+
+    copyBtn.addEventListener('click', async () => {
+      const text = generatedLink.textContent;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        alert('Link copiado com sucesso.');
+      } catch {
+        alert('Não foi possível copiar o link.');
+      }
+    });
+
+    clearBtn.addEventListener('click', () => {
+      frameNameInput.value = '';
+      frameUpload.value = '';
+      frameDataURL = '';
+      thumb.style.backgroundImage = '';
+      generatedArea.classList.add('hidden');
+      generatedLink.textContent = '';
+      showOverlay('');
+    });
+
+    async function startCamera() {
+      try {
+        if (stream) {
+          stream.getTracks().forEach(track => track.stop());
+        }
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'user',
+            width: { ideal: 1080 },
+            height: { ideal: 1920 }
+          },
+          audio: false
+        });
+
+        video.srcObject = stream;
+      } catch (error) {
+        console.error(error);
+        alert('Não foi possível abrir a câmera. Verifique a permissão e use HTTPS.');
+      }
+    }
+
+    startCameraBtn.addEventListener('click', startCamera);
+
+    captureBtn.addEventListener('click', () => {
+      if (!video.videoWidth || !video.videoHeight) {
+        alert('Abra a câmera antes de capturar.');
+        return;
+      }
+
+      const width = 1080;
+      const height = 1920;
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const scale = Math.max(width / vw, height / vh);
+      const sw = width / scale;
+      const sh = height / scale;
+      const sx = (vw - sw) / 2;
+      const sy = (vh - sh) / 2;
+
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, width, height);
+
+      if (frameDataURL) {
+        const overlayImg = new Image();
+        overlayImg.onload = () => {
+          ctx.drawImage(overlayImg, 0, 0, width, height);
+          capturedImage = canvas.toDataURL('image/png');
+          resultImg.src = capturedImage;
+          resultArea.classList.remove('hidden');
+        };
+        overlayImg.src = frameDataURL;
+      } else {
+        capturedImage = canvas.toDataURL('image/png');
+        resultImg.src = capturedImage;
+        resultArea.classList.remove('hidden');
+      }
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      if (!capturedImage) {
+        alert('Capture uma foto primeiro.');
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = capturedImage;
+      a.download = 'foto-com-moldura.png';
+      a.click();
+    });
+
+    function loadFromUrlIfExists() {
+      const config = readConfigFromURL();
+      if (!config) return;
+
+      if (config.frame) {
+        frameDataURL = config.frame;
+        showOverlay(frameDataURL);
+        thumb.style.backgroundImage = `url(${frameDataURL})`;
+      }
+
+      if (config.name) {
+        frameNameInput.value = config.name;
+        currentFrameLabel.textContent = `Moldura: ${config.name}`;
+      }
+    }
+
+    loadFromUrlIfExists();
+  </script>
+</body>
+</html>
